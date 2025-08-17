@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ConnectHub</title>
+
+  <!-- Early theme apply to avoid FOUC -->
+  <script>
+    (function() {
+      try {
+        const saved = localStorage.getItem('theme');
+        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const useDark = saved ? saved === 'dark' : prefersDark;
+        if (useDark) document.documentElement.classList.add('dark');
+        else document.documentElement.classList.remove('dark');
+      } catch (e) { /* default light */ }
+    })();
+  </script>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Poppins','sans-serif'] },
+          colors: { primary: '#111', accent: '#10b981' },
+          keyframes: {
+            'fade-in': { '0%': {opacity:0}, '100%': {opacity:1} },
+            'slide-up': { '0%': {transform:'translateY(8px)', opacity:0}, '100%': {transform:'translateY(0)', opacity:1} },
+            'pop': { '0%': { transform: 'scale(0.9)' }, '100%': { transform: 'scale(1)' } },
+            'shake': {
+              '0%,100%': { transform: 'translateX(0)' },
+              '20%': { transform: 'translateX(-4px)' },
+              '40%': { transform: 'translateX(4px)' },
+              '60%': { transform: 'translateX(-3px)' },
+              '80%': { transform: 'translateX(3px)' },
+            }
+          },
+          animation: {
+            'fade-in': 'fade-in .2s ease-out both',
+            'slide-up': 'slide-up .25s ease-out both',
+            'pop': 'pop .15s ease-out both',
+            'shake': 'shake .35s ease-in-out both',
+          }
+        }
+      }
+    }
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+
+  <style>
+    .safe-w { max-width: 640px; }
+    .tap { -webkit-tap-highlight-color: transparent; }
+    .story::-webkit-scrollbar { display: none; }
+    .story { -ms-overflow-style: none; scrollbar-width: none; }
+    /* Simple skeleton */
+    .skeleton { position: relative; overflow: hidden; }
+    .skeleton::after {
+      content: ""; position: absolute; inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,.12), transparent);
+      animation: shimmer 1.25s infinite;
+    }
+    @keyframes shimmer {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+    /* Toasts */
+    #toastStack { position: fixed; top: 12px; right: 12px; z-index: 1000; }
+  </style>
+</head>
+<body class="bg-white text-black dark:bg-black dark:text-white font-sans">
+
+  <!-- Toast stack -->
+  <div id="toastStack" class="space-y-2"></div>
+
+  <!-- Top bar -->
+  <header class="sticky top-0 z-40 bg-white/80 dark:bg-black/80 backdrop-blur">
+    <div class="mx-auto safe-w flex items-center justify-between px-4 py-3">
+      <div class="flex items-center gap-2">
+        <img src="https://upload.wikimedia.org/wikipedia/commons/a/a5/Instagram_icon.png" alt="" class="w-6 h-6 opacity-90"/>
+        <h1 class="text-xl font-semibold">ConnectHub</h1>
+      </div>
+      <div class="flex items-center gap-3">
+        <button id="darkModeToggle" class="tap p-2 rounded hover:bg-black/5 dark:hover:bg-white/10" title="Theme">🌓</button>
+        <img id="navAvatar" src="https://via.placeholder.com/40?text=U" class="w-8 h-8 rounded-full object-cover ring-1 ring-black/10 dark:ring-white/20" alt="Me">
+      </div>
+    </div>
+    <div class="h-px bg-black/10 dark:bg-white/10"></div>
+  </header>
+
+  <!-- Auth Modal -->
+  <div id="authModal" class="fixed inset-0 hidden items-center justify-center bg-black/70 z-50">
+    <div class="bg-white dark:bg-neutral-900 p-6 rounded-2xl shadow w-full max-w-sm animate-slide-up">
+      <h2 class="text-lg font-semibold mb-3 text-center">Login to ConnectHub</h2>
+      <p class="text-sm text-black/70 dark:text-white/70 text-center">Use Google to continue</p>
+      <button id="googleBtn"
+        class="w-full mt-4 bg-black text-white dark:bg-white dark:text-black font-medium py-2 rounded-lg hover:opacity-90 transition tap">
+        Continue with Google
+      </button>
+      <div id="authHint" class="text-xs text-black/60 dark:text-white/60 mt-3 text-center"></div>
+    </div>
+  </div>
+
+  <!-- App -->
+  <main id="app" class="hidden">
+    <div class="mx-auto safe-w">
+
+      <!-- Composer -->
+      <section class="px-4 pt-4">
+        <div class="bg-black/5 dark:bg-neutral-900 rounded-2xl p-3 border border-black/10 dark:border-white/10">
+          <div class="flex items-center gap-3">
+            <img id="userAvatar" src="https://via.placeholder.com/100?text=U" class="w-10 h-10 rounded-full object-cover ring-1 ring-black/10 dark:ring-white/10" alt="">
+            <input id="postInput" placeholder="Write a caption..." class="flex-1 bg-transparent outline-none placeholder-black/40 dark:placeholder-white/40">
+            <button id="postBtn" class="tap text-sm px-3 py-1 rounded bg-black text-white dark:bg-white dark:text-black font-semibold">Post</button>
+          </div>
+
+          <!-- Image: URL -->
+          <input id="imageUrlInput" type="url" placeholder="Paste image URL (optional)"
+                 class="mt-3 w-full bg-transparent border border-black/20 dark:border-white/20 rounded px-3 py-2 text-sm placeholder-black/40 dark:placeholder-white/40">
+
+          <!-- OR Upload -->
+          <div class="mt-3 flex items-center gap-2">
+            <input id="fileInput" type="file" accept="image/*" class="hidden">
+            <button id="fileBtn" class="px-3 py-1 rounded border border-black/20 dark:border-white/20 text-sm hover:bg-black/5 dark:hover:bg-white/10">Upload image</button>
+            <span id="fileName" class="text-xs text-black/60 dark:text-white/60"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Feed -->
+      <section id="newsFeed" class="px-0 pt-4 space-y-5">
+        <!-- Skeletons on first load -->
+        <div class="px-4">
+          <div class="flex items-center gap-3 py-2">
+            <div class="w-8 h-8 rounded-full skeleton bg-black/10 dark:bg-white/10"></div>
+            <div class="flex-1 h-4 rounded skeleton bg-black/10 dark:bg-white/10"></div>
+          </div>
+          <div class="w-full h-64 rounded skeleton bg-black/10 dark:bg-white/10"></div>
+        </div>
+        <div class="px-4">
+          <div class="flex items-center gap-3 py-2">
+            <div class="w-8 h-8 rounded-full skeleton bg-black/10 dark:bg-white/10"></div>
+            <div class="flex-1 h-4 rounded skeleton bg-black/10 dark:bg-white/10"></div>
+          </div>
+          <div class="w-full h-64 rounded skeleton bg-black/10 dark:bg-white/10"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Bottom Tab Bar -->
+  <nav class="fixed bottom-0 inset-x-0 z-40 bg-white/90 dark:bg-black/90 backdrop-blur">
+    <div class="mx-auto safe-w flex justify-between px-8 py-3 text-2xl">
+      <button id="homeBtn" class="tap">🏠</button>
+      <button id="searchBtn" class="tap">🔍</button>
+      <button id="postBtnNav" class="tap">➕</button>
+      <button id="reelsBtn" class="tap">🎬</button>
+      <button id="profileBtn" class="tap">👤</button>
+    </div>
+  </nav>
+
+  <!-- Search Modal -->
+  <div id="searchModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-start justify-center pt-20">
+    <div class="w-full max-w-md bg-white dark:bg-neutral-900 rounded-lg p-4 animate-slide-up">
+      <div class="flex gap-2 mb-3">
+        <input id="searchInput" class="flex-1 bg-transparent border border-black/20 dark:border-white/20 rounded px-3 py-2 text-sm placeholder-black/40 dark:placeholder-white/40"
+               placeholder="Search by username or caption">
+        <button id="searchClose" class="px-3 py-1 rounded bg-black text-white dark:bg-white dark:text-black">Close</button>
+      </div>
+      <div id="searchResults" class="space-y-3 max-h-72 overflow-auto"></div>
+    </div>
+  </div>
+
+  <!-- Profile View Modal -->
+  <div id="profileModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-start justify-center pt-12">
+    <div class="w-full max-w-3xl bg-white dark:bg-neutral-900 rounded-lg p-4 animate-slide-up">
+      <div class="flex justify-between items-center mb-4">
+        <div>
+          <h2 id="profileName" class="text-lg font-semibold"></h2>
+          <p id="profileBio" class="text-sm text-black/60 dark:text-white/60"></p>
+        </div>
+        <div class="flex gap-2">
+          <button id="editProfileOpen" class="px-3 py-1 rounded bg-yellow-500 text-black">Edit</button>
+          <button id="profileClose" class="px-3 py-1 rounded bg-black text-white dark:bg-white dark:text-black">Close</button>
+        </div>
+      </div>
+      <div id="profileGrid" class="grid grid-cols-3 gap-2"></div>
+    </div>
+  </div>
+
+  <!-- Edit Profile Modal -->
+  <div id="profileEditModal" class="hidden fixed inset-0 z-50 bg-black/70 items-start justify-center pt-16">
+    <div class="w-full max-w-md bg-white dark:bg-neutral-900 rounded-xl p-4 animate-slide-up">
+      <h3 class="text-lg font-semibold mb-3">Edit Profile</h3>
+      <div class="space-y-3">
+        <div>
+          <label class="text-sm">Display name</label>
+          <input id="editDisplayName" class="w-full bg-transparent border border-black/20 dark:border-white/20 rounded px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label class="text-sm">Bio</label>
+          <textarea id="editBio" rows="3" class="w-full bg-transparent border border-black/20 dark:border-white/20 rounded px-3 py-2 text-sm"></textarea>
+        </div>
+        <div>
+          <label class="text-sm">Avatar (image URL)</label>
+          <input id="editAvatar" class="w-full bg-transparent border border-black/20 dark:border-white/20 rounded px-3 py-2 text-sm" placeholder="https://...">
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button id="profileEditCancel" class="px-3 py-1 rounded border border-black/20 dark:border-white/20">Cancel</button>
+          <button id="profileEditSave" class="px-3 py-1 rounded bg-black text-white dark:bg-white dark:text-black">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
